@@ -82,9 +82,8 @@ class AddTest : public CppUnit::TestFixture
         }
 
         uint8_t out[n];
-        uint8_t matrices[n];
         uint8_t scanned[n];
-        uint8_t carry = arithmetic::add_parallel(out, x, y, n, 4, 8, matrices, scanned);
+        uint8_t carry = arithmetic::add_parallel(out, x, y, n, 4, 8, scanned);
 
         mpz_class expected = arithmetic::to_mpz(x, n) + arithmetic::to_mpz(y, n);
         mpz_class actual = arithmetic::to_mpz(out, n) + (mpz_class(carry) << (n * 8));

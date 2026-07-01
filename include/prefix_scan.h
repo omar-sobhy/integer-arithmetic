@@ -20,8 +20,8 @@ template <typename T, typename F> void prefix_scan(T *out, const T *in, int n, F
     }
 }
 
-template <typename T, typename F>
-void prefix_scan_parallel_in_arena(T *out, const T *in, int n, F op, int block_size)
+template <typename T, typename Gen, typename F>
+void prefix_scan_parallel_generated_in_arena(T *out, int n, Gen gen, F op, int block_size)
 {
     if (n <= 0)
     {
@@ -45,10 +45,10 @@ void prefix_scan_parallel_in_arena(T *out, const T *in, int n, F op, int block_s
                               int start = chunk_start(c);
                               int end = chunk_end(c);
 
-                              out[start] = in[start];
+                              out[start] = gen(start);
                               for (int i = start + 1; i < end; ++i)
                               {
-                                  out[i] = op(out[i - 1], in[i]);
+                                  out[i] = op(out[i - 1], gen(i));
                               }
                           }
                       });
@@ -82,6 +82,12 @@ void prefix_scan_parallel_in_arena(T *out, const T *in, int n, F op, int block_s
                               }
                           }
                       });
+}
+
+template <typename T, typename F>
+void prefix_scan_parallel_in_arena(T *out, const T *in, int n, F op, int block_size)
+{
+    prefix_scan_parallel_generated_in_arena(out, n, [&](int i) { return in[i]; }, op, block_size);
 }
 
 template <typename T, typename F>

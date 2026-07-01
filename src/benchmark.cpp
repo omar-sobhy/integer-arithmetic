@@ -53,7 +53,6 @@ template <typename T> void run_for_type(const char *type_name, const std::vector
         T *x = arithmetic::generate_random(n, max);
         T *y = arithmetic::generate_random(n, max);
         T *out = new T[n];
-        T *matrices = new T[n];
         T *scanned = new T[n];
 
         const int block_size = std::max(1, n / static_cast<int>(num_threads));
@@ -64,7 +63,7 @@ template <typename T> void run_for_type(const char *type_name, const std::vector
             [&]()
             {
                 arithmetic::add_parallel(
-                    out, x, y, n, static_cast<int>(num_threads), block_size, matrices, scanned);
+                    out, x, y, n, static_cast<int>(num_threads), block_size, scanned);
             });
 
         double parallel_alloc_ms = time_ms(
@@ -89,7 +88,6 @@ template <typename T> void run_for_type(const char *type_name, const std::vector
         delete[] x;
         delete[] y;
         delete[] out;
-        delete[] matrices;
         delete[] scanned;
     }
 }

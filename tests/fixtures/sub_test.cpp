@@ -76,9 +76,8 @@ class SubTest : public CppUnit::TestFixture
         }
 
         uint8_t out[n];
-        uint8_t matrices[n];
         uint8_t scanned[n];
-        uint8_t borrow = arithmetic::sub_parallel(out, x, y, n, 4, 8, matrices, scanned);
+        uint8_t borrow = arithmetic::sub_parallel(out, x, y, n, 4, 8, scanned);
 
         assert_matches_gmp(x, y, out, borrow, n);
     }

@@ -13,21 +13,26 @@
 
 namespace arithmetic
 {
-template <typename T> void compute_qr(T *out, const T *x, const T *y, int n)
+template <typename T> inline T compute_qr_single(T x_i, T y_i)
 {
     const T b = std::numeric_limits<T>::max();
 
+    T sum = x_i + y_i;
+
+    T r = sum < x_i || sum < y_i ? 1 : 0;
+
+    T overflows_with_carry = r == 1 || sum == b ? 1 : 0;
+
+    T q = overflows_with_carry - r;
+
+    return q << 1 | r;
+}
+
+template <typename T> void compute_qr(T *out, const T *x, const T *y, int n)
+{
     for (int i = 0; i < n; ++i)
     {
-        T sum = x[i] + y[i];
-
-        T r = sum < x[i] || sum < y[i] ? 1 : 0;
-
-        T overflows_with_carry = r == 1 || sum == b ? 1 : 0;
-
-        T q = overflows_with_carry - r;
-
-        out[i] = q << 1 | r;
+        out[i] = compute_qr_single(x[i], y[i]);
     }
 }
 
@@ -88,8 +93,7 @@ template <typename T> T add_serial(T *out, const T *x, const T *y, int n)
 }
 
 template <typename T>
-T add_parallel(
-    T *out, const T *x, const T *y, int n, int num_threads, int block_size, T *matrices, T *scanned)
+T add_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block_size, T *scanned)
 {
     num_threads = std::max(1, num_threads);
 
@@ -97,16 +101,23 @@ T add_parallel(
     arena.execute(
         [&]
         {
-            compute_qr_parallel_in_arena(matrices, x, y, n, block_size);
-            prefix_scan_parallel_in_arena(scanned, matrices, n, combine_qr<T>, block_size);
-        });
+            prefix_scan_parallel_generated_in_arena(
+                scanned,
+                n,
+                [&](int i) { return compute_qr_single(x[i], y[i]); },
+                combine_qr<T>,
+                block_size);
 
-    out[0] = x[0] + y[0];
-    for (int i = 1; i < n; ++i)
-    {
-        T carry_in = scanned[i - 1] & 1;
-        out[i] = x[i] + y[i] + carry_in;
-    }
+            tbb::parallel_for(tbb::blocked_range<int>(0, n, block_size),
+                              [&](const tbb::blocked_range<int> &r)
+                              {
+                                  for (int i = r.begin(); i < r.end(); ++i)
+                                  {
+                                      T carry_in = i == 0 ? T(0) : (scanned[i - 1] & 1);
+                                      out[i] = x[i] + y[i] + carry_in;
+                                  }
+                              });
+        });
 
     return scanned[n - 1] & 1;
 }
@@ -114,12 +125,10 @@ T add_parallel(
 template <typename T>
 T add_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block_size)
 {
-    T *matrices = new T[n];
     T *scanned = new T[n];
 
-    T carry_out = add_parallel(out, x, y, n, num_threads, block_size, matrices, scanned);
+    T carry_out = add_parallel(out, x, y, n, num_threads, block_size, scanned);
 
-    delete[] matrices;
     delete[] scanned;
 
     return carry_out;

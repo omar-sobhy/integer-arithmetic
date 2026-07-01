@@ -12,20 +12,22 @@
 
 namespace arithmetic
 {
+template <typename T> inline T compute_eg_single(T x_i, T y_i)
+{
+    T e = x_i == y_i ? 1 : 0;
+    T g = 1 - e - (x_i > y_i ? 1 : 0);
+
+    return e << 1 | g;
+}
+
 template <typename T> void compute_eg(T *out, const T *x, const T *y, int n)
 {
     for (int i = 0; i < n; ++i)
     {
-        T e = x[i] == y[i] ? 1 : 0;
-        T g = 1 - e - (x[i] > y[i] ? 1 : 0);
-
-        out[i] = e << 1 | g;
+        out[i] = compute_eg_single(x[i], y[i]);
     }
 }
 
-// Same as compute_eg_parallel below, but assumes the caller is already
-// running inside a tbb::task_arena::execute() context - see
-// prefix_scan_parallel_in_arena in prefix_scan.h for why this exists.
 template <typename T>
 void compute_eg_parallel_in_arena(T *out, const T *x, const T *y, int n, int block_size)
 {
@@ -36,9 +38,10 @@ void compute_eg_parallel_in_arena(T *out, const T *x, const T *y, int n, int blo
 
     block_size = std::max(1, block_size);
 
-    tbb::parallel_for(tbb::blocked_range<int>(0, n, block_size),
-                      [&](const tbb::blocked_range<int> &r)
-                      { compute_eg(out + r.begin(), x + r.begin(), y + r.begin(), static_cast<int>(r.size())); });
+    tbb::parallel_for(
+        tbb::blocked_range<int>(0, n, block_size),
+        [&](const tbb::blocked_range<int> &r)
+        { compute_eg(out + r.begin(), x + r.begin(), y + r.begin(), static_cast<int>(r.size())); });
 }
 
 template <typename T>
@@ -82,7 +85,7 @@ template <typename T> T sub_serial(T *out, const T *x, const T *y, int n)
 }
 
 template <typename T>
-T sub_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block_size, T *matrices, T *scanned)
+T sub_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block_size, T *scanned)
 {
     num_threads = std::max(1, num_threads);
 
@@ -90,16 +93,23 @@ T sub_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block
     arena.execute(
         [&]
         {
-            compute_eg_parallel_in_arena(matrices, x, y, n, block_size);
-            prefix_scan_parallel_in_arena(scanned, matrices, n, combine_eg<T>, block_size);
-        });
+            prefix_scan_parallel_generated_in_arena(
+                scanned,
+                n,
+                [&](int i) { return compute_eg_single(x[i], y[i]); },
+                combine_eg<T>,
+                block_size);
 
-    out[0] = x[0] - y[0];
-    for (int i = 1; i < n; ++i)
-    {
-        T borrow_in = scanned[i - 1] & 1;
-        out[i] = x[i] - y[i] - borrow_in;
-    }
+            tbb::parallel_for(tbb::blocked_range<int>(0, n, block_size),
+                              [&](const tbb::blocked_range<int> &r)
+                              {
+                                  for (int i = r.begin(); i < r.end(); ++i)
+                                  {
+                                      T borrow_in = i == 0 ? T(0) : (scanned[i - 1] & 1);
+                                      out[i] = x[i] - y[i] - borrow_in;
+                                  }
+                              });
+        });
 
     return scanned[n - 1] & 1;
 }
@@ -107,12 +117,10 @@ T sub_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block
 template <typename T>
 T sub_parallel(T *out, const T *x, const T *y, int n, int num_threads, int block_size)
 {
-    T *matrices = new T[n];
     T *scanned = new T[n];
 
-    T borrow_out = sub_parallel(out, x, y, n, num_threads, block_size, matrices, scanned);
+    T borrow_out = sub_parallel(out, x, y, n, num_threads, block_size, scanned);
 
-    delete[] matrices;
     delete[] scanned;
 
     return borrow_out;
