@@ -32,7 +32,8 @@ template <typename F> double time_ms(F &&fn)
     return best;
 }
 
-template <typename T> void run_for_type(const char *type_name, const std::vector<int> &sizes)
+template <typename T>
+void run_sub_comparison_for_type(const char *type_name, const std::vector<int> &sizes)
 {
     unsigned num_threads = std::thread::hardware_concurrency();
     if (num_threads == 0)
@@ -40,8 +41,69 @@ template <typename T> void run_for_type(const char *type_name, const std::vector
         num_threads = 4;
     }
 
-    std::cout << "\n=== " << type_name << " limbs (" << sizeof(T) * 8 << "-bit), " << num_threads
-              << " threads ===\n";
+    std::cout << "\n=== " << type_name << " sub limbs (" << sizeof(T) * 8 << "-bit), "
+              << num_threads << " threads ===\n";
+    std::cout << std::left << std::setw(12) << "limbs" << std::right << std::setw(14)
+              << "serial (ms)" << std::setw(16) << "parallel (ms)" << std::setw(20)
+              << "parallel+alloc (ms)" << std::setw(12) << "gmp (ms)" << "\n";
+
+    for (int n : sizes)
+    {
+        const T max = std::numeric_limits<T>::max();
+
+        T *x = arithmetic::generate_random(n, max);
+        T *y = arithmetic::generate_random(n, max);
+        T *out = new T[n];
+        T *scanned = new T[n];
+
+        const int block_size = std::max(1, n / static_cast<int>(num_threads));
+
+        double serial_ms = time_ms([&]() { arithmetic::sub_serial(out, x, y, n); });
+
+        double parallel_ms = time_ms(
+            [&]()
+            {
+                arithmetic::sub_parallel(
+                    out, x, y, n, static_cast<int>(num_threads), block_size, scanned);
+            });
+
+        double parallel_alloc_ms = time_ms(
+            [&]()
+            { arithmetic::sub_parallel(out, x, y, n, static_cast<int>(num_threads), block_size); });
+
+        mpz_class a = arithmetic::to_mpz(x, n);
+        mpz_class b = arithmetic::to_mpz(y, n);
+
+        double gmp_ms = time_ms(
+            [&]()
+            {
+                mpz_class sum = a - b;
+                (void)sum;
+            });
+
+        std::cout << std::left << std::setw(12) << n << std::right << std::fixed
+                  << std::setprecision(3) << std::setw(14) << serial_ms << std::setw(16)
+                  << parallel_ms << std::setw(20) << parallel_alloc_ms << std::setw(12) << gmp_ms
+                  << "\n";
+
+        delete[] x;
+        delete[] y;
+        delete[] out;
+        delete[] scanned;
+    }
+}
+
+template <typename T>
+void run_add_comparison_for_type(const char *type_name, const std::vector<int> &sizes)
+{
+    unsigned num_threads = std::thread::hardware_concurrency();
+    if (num_threads == 0)
+    {
+        num_threads = 4;
+    }
+
+    std::cout << "\n=== " << type_name << " add limbs (" << sizeof(T) * 8 << "-bit), "
+              << num_threads << " threads ===\n";
     std::cout << std::left << std::setw(12) << "limbs" << std::right << std::setw(14)
               << "serial (ms)" << std::setw(16) << "parallel (ms)" << std::setw(20)
               << "parallel+alloc (ms)" << std::setw(12) << "gmp (ms)" << "\n";
@@ -157,9 +219,13 @@ int main()
 {
     const std::vector<int> sizes = {1000, 10000, 100000, 1000000, 10000000, 100000000};
 
-    run_for_type<uint8_t>("uint8_t", sizes);
-    run_for_type<uint32_t>("uint32_t", sizes);
-    run_for_type<uint64_t>("uint64_t", sizes);
+    run_add_comparison_for_type<uint8_t>("uint8_t", sizes);
+    run_add_comparison_for_type<uint32_t>("uint32_t", sizes);
+    run_add_comparison_for_type<uint64_t>("uint64_t", sizes);
+
+    run_sub_comparison_for_type<uint8_t>("uint8_t", sizes);
+    run_sub_comparison_for_type<uint32_t>("uint32_t", sizes);
+    run_sub_comparison_for_type<uint64_t>("uint64_t", sizes);
 
     run_scan_comparison_for_type<uint8_t>("uint8_t", sizes);
     run_scan_comparison_for_type<uint32_t>("uint32_t", sizes);

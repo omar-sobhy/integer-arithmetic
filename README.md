@@ -22,4 +22,4 @@ make test
 make bench
 ```
 
-Times serial vs. parallel (TBB-backed) vs. GMP addition across a range of limb counts and limb widths (`uint8_t`/`uint32_t`/`uint64_t`), plus a separate comparison of the underlying parallel prefix scan against `std::inclusive_scan`.
+Times serial vs. parallel (TBB-backed) vs. GMP across a range of limb counts and limb widths (`uint8_t`/`uint32_t`/`uint64_t`), plus a separate comparison of the underlying parallel prefix scan against `std::inclusive_scan`.
