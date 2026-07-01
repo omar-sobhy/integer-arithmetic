@@ -1,0 +1,10 @@
+{
+    "makefile.configureOnOpen": true,
+    "makefile.launchConfigurations": [
+        {
+            "cwd": "/home/portent/work/arithmetic/build",
+            "binaryPath": "/home/portent/work/arithmetic/build/arithmetic",
+            "binaryArgs": []
+        }
+    ]
+}

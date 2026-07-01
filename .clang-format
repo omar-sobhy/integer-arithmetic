@@ -1,0 +1,9 @@
+IndentWidth: 4
+
+Language: Cpp
+ColumnLimit: 100
+
+BinPackArguments: false
+BinPackParameters: false
+
+BreakBeforeBraces: Allman
